@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player camere</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#1b1d21;--panel:#25282d;--panel2:#2e3238;--line:#3a3f47;--text:#dfe3e8;--dim:#949ca8;--accent:#2f9bff;--now:#ff9f1a;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;display:grid;grid-template:40px minmax(0,1fr) auto/minmax(0,1fr) 300px;grid-template-areas:"top top" "grid list" "bottom bottom";overflow:hidden}
+button,select,input{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:4px;height:28px;padding:0 10px}
+button{cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+header{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header b{font-size:14px}
+#clock{margin-left:auto;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+#info,.dim{color:var(--dim)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:18px 22px;max-width:400px}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 10px;font-size:16px}
+dialog p{margin:6px 0}
+output{font-size:19px;font-weight:600;user-select:all}
+
+#grid{grid-area:grid;display:grid;gap:3px;padding:3px;background:#000;min-height:0}
+.empty{place-self:center;color:var(--dim);font-size:16px;padding:20px;text-align:center}
+.cam{position:relative;overflow:hidden;background:#101215;border:1px solid #2a2d33;min-width:0;min-height:0}
+.cam.sel{border-color:var(--accent)}
+.cam.hide{display:none}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden;transform-origin:0 0}
+.cam.live video.show{visibility:visible}
+.cam .name{position:absolute;left:8px;top:6px;padding:1px 7px;background:#000a;border-radius:3px;z-index:2;cursor:text}
+.cam .rec{display:none;position:absolute;right:9px;top:11px;width:9px;height:9px;border-radius:50%;background:#ff4b3e;z-index:2}
+.cam.live .rec{display:block}
+.cam .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--dim);text-align:center;z-index:1}
+.cam.live .msg{display:none}
+.cam .zoom{position:absolute;left:8px;bottom:8px;z-index:2;display:none;height:24px}
+.cam.zoomed .zoom{display:block}
+.cam{cursor:zoom-in}
+.cam:only-child,.cam.solo{cursor:zoom-out}
+.cam.zoomed{cursor:grab}
+
+#list{grid-area:list;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+#chips{display:flex;flex-wrap:wrap;gap:5px;padding:8px;border-bottom:1px solid var(--line)}
+#chips button{height:25px;padding:0 9px}
+#events{overflow:auto;flex:1;position:relative}
+.hour{position:sticky;top:0;z-index:1;padding:4px 10px;background:var(--panel2);color:var(--dim);font-weight:600}
+.ev{display:flex;gap:9px;width:100%;height:66px;padding:5px 8px;border:0;border-left:3px solid transparent;border-radius:0;background:none;text-align:left;align-items:center;content-visibility:auto;contain-intrinsic-size:auto 66px}
+.ev:hover{background:var(--panel2)}
+.ev.cur{background:#2f9bff2b;border-left-color:var(--accent)}
+.ev img{width:98px;height:55px;object-fit:cover;background:#000;border-radius:2px;flex:none}
+.ev strong{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.ev small{color:var(--dim)}
+
+footer{grid-area:bottom;background:var(--panel);border-top:1px solid var(--line);padding:7px 10px 8px;min-width:0}
+#ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:7px}
+#play,#rev{min-width:56px}
+#ctl svg{display:block;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#ctl .fill{fill:currentColor;stroke:none}
+#ctl button:has(>svg){display:inline-flex;align-items:center;justify-content:center}
+#slower,#faster{width:30px;padding:0;font-size:17px;line-height:1}
+#day{min-width:96px;text-align:center;font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+button:disabled{opacity:.35;cursor:default;border-color:var(--line)}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.grow{flex:1}
+label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+label.chk input{height:auto;accent-color:var(--accent)}
+#selbar{display:flex;align-items:center;gap:10px;min-height:28px;margin-bottom:7px;font-variant-numeric:tabular-nums}
+#selbar[hidden]{display:none}
+#tl{display:block;width:100%;cursor:pointer;touch-action:none}
+#tip{position:fixed;display:none;z-index:10;pointer-events:none;background:#000e;border:1px solid var(--line);border-radius:4px;padding:5px;text-align:center;font-variant-numeric:tabular-nums}
+#tip img{display:block;width:240px;height:135px;background:#111;margin-bottom:4px}
+body.full{grid-template-columns:minmax(0,1fr) 0}
+body.full #list{display:none}
+@media(max-width:900px){body{grid-template-columns:minmax(0,1fr) 220px}.ev img{width:64px;height:36px}#info{display:none}}
+</style>
+</head>
+<body>
+<header><b>Player camere</b><span id="info">Se încarcă…</span><button id="folder" title="Alege folderul cu înregistrări. Camerele se recunosc singure." hidden>Alege folderul</button><button id="lan" hidden>Acces din rețea</button><span id="clock"></span></header>
+<dialog id="landlg"><form method="dialog"><h2>Acces de pe alt calculator</h2><p>Pe un calculator din aceeași rețea, deschide în browser:</p><p><output id="lanurl"></output></p><p>Codul de acces:</p><p><output id="lancode"></output></p><p class="dim">PC-ul acesta și playerul trebuie să rămână pornite.</p><button>Închide</button></form></dialog>
+<main id="grid"></main>
+<aside id="list"><div id="chips"></div><div id="events"></div></aside>
+<footer>
+  <div id="ctl">
+    <button id="dprev" title="Ziua anterioară (Page Up)">‹ Ziua anterioară</button><span id="day"></span><button id="dnext" title="Ziua următoare (Page Down)">Ziua următoare ›</button>
+    <span class="sep"></span>
+    <button id="prev" title="Evenimentul anterior (P)">⏮ Anterior</button>
+    <button id="stepb" title="Un cadru înapoi (,)" aria-label="Un cadru înapoi"><svg viewBox="0 0 34 20"><path d="M9 10H1.5M5 6.5 1.5 10 5 13.5"/><rect x="13" y="2" width="20" height="16" rx="2"/><circle cx="18.5" cy="7" r="1.6"/><path d="m13.5 16 6-5.5 4 3.5 3.5-4 5.5 5.5"/></svg></button>
+    <button id="rev"></button>
+    <button id="play"></button>
+    <button id="stepf" title="Un cadru înainte (.)" aria-label="Un cadru înainte"><svg viewBox="0 0 34 20"><path d="M25 10h7.5M29 6.5l3.5 3.5-3.5 3.5"/><rect x="1" y="2" width="20" height="16" rx="2"/><circle cx="6.5" cy="7" r="1.6"/><path d="m1.5 16 6-5.5 4 3.5 3.5-4 5.5 5.5"/></svg></button>
+    <button id="next" title="Evenimentul următor (N)">Următor ⏭</button>
+    <span class="sep"></span>
+    <button id="slower" title="Mai lent (↓)" aria-label="Mai lent">−</button>
+    <select id="rate" title="Viteză (↑ / ↓)" aria-label="Viteză"><option value=".25">0.25×<option value=".5">0.5×<option value="1" selected>1×<option value="2">2×<option value="4">4×<option value="8">8×<option value="16">16×</select>
+    <button id="faster" title="Mai rapid (↑)" aria-label="Mai rapid">+</button>
+    <label class="chk" title="Sare direct la următoarea înregistrare când nicio cameră afișată nu are imagine"><input type="checkbox" id="skip" checked>Sari peste pauze</label>
+    <span class="sep"></span>
+    <label class="chk">Mergi la <input type="datetime-local" id="goto" step="1"></label>
+    <span class="grow"></span>
+    <button id="snap" title="Salvează cadrul curent ca imagine (S)">Poză</button>
+    <button id="mark" title="Alege pe cronologie camerele și intervalul de salvat. Marginile se prind de capetele înregistrărilor; ține Shift ca să le pui liber.">Selectează</button>
+    <button id="export" title="Salvează ca MP4 selecția de pe cronologie sau, fără selecție, clipul curent">Salvează MP4</button>
+    <button id="fs" title="Ecran complet (F)">Ecran complet</button>
+    <span class="sep"></span>
+    <button data-span="0">Toată ziua</button><button data-span="6">6 h</button><button data-span="1">1 h</button><button data-span=".1667">10 min</button>
+  </div>
+  <div id="selbar" hidden><span id="seltxt" role="status"></span><button id="selstop" hidden>Oprește salvarea</button></div>
+  <canvas id="tl" aria-label="Cronologie pe camere"></canvas>
+</footer>
+<div id="tip"><img id="tipimg" alt=""><span id="tiptxt"></span></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const DAY = 864e5;
+const COLORS = ['#2f9bff', '#35c08a', '#c58bff', '#ff7d7d', '#e6c14a', '#5fd0e6', '#ff9ecb', '#a9d15a'];
+const pad = n => String(n).padStart(2, '0');
+// orele DVR-ului sunt tratate ca UTC, ca să nu fie mutate de fusul orar al calculatorului
+const hms = t => { const d = new Date(t); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };
+const dmy = t => { const d = new Date(t); return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`; };
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+
+let cams = [], T = 0, T0 = 0, T1 = 1, playing = false, dir = 1, day = null, rate = 1, selected = null, solo = null;
+let view = [0, 1], lagSince = 0, last = performance.now(), filter = null;
+
+/* indexul ultimului clip care începe la sau înainte de t (-1 dacă nu există) */
+function idx(list, t) {
+  let a = 0, b = list.length;
+  while (a < b) { const m = (a + b) >> 1; list[m].s <= t ? a = m + 1 : b = m; }
+  return a - 1;
+}
+
+let source = '';  // numele date camerelor se țin separat pentru fiecare folder
+const wide = v => v.videoWidth * 9 === v.videoHeight * 11 ? 16 / 9 : v.videoWidth / v.videoHeight;
+
+class Cam {
+  constructor(data, i) {
+    this.ch = data.ch; this.clips = data.clips; this.color = COLORS[i % COLORS.length];
+    this.name = store.get('cam' + source + this.ch, data.name || 'Camera ' + this.ch);
+    this.cur = 0; this.z = 1; this.x = 0; this.y = 0;
+    const el = this.el = document.createElement('div');
+    el.className = 'cam';
+    el.innerHTML = '<video muted playsinline></video><video muted playsinline></video><span class="name" title="Click ca să redenumești"></span><i class="rec"></i><div class="msg"><span></span><button></button></div><button class="zoom"></button>';
+    this.slots = [...el.querySelectorAll('video')].map(v => ({ v, id: null, err: null, ctl: null, url: null }));
+    for (const s of this.slots) s.v.addEventListener('loadedmetadata', () => this.place(s.v));
+    new ResizeObserver(() => { for (const s of this.slots) this.place(s.v); }).observe(el);
+    this.msg = el.querySelector('.msg span'); this.jump = el.querySelector('.msg button');
+    this.label = el.querySelector('.name'); this.label.textContent = this.name;
+    this.label.onclick = e => {
+      e.stopPropagation();
+      const n = prompt('Numele camerei:', this.name);
+      if (n && n.trim()) { this.name = n.trim(); store.set('cam' + source + this.ch, this.name); this.label.textContent = this.name; chips(); renderEvents(); draw(); }
+    };
+    this.jump.onclick = e => { e.stopPropagation(); if (this.jumpTo != null) seek(this.jumpTo); };
+    el.querySelector('.zoom').onclick = e => { e.stopPropagation(); this.setZoom(1, 0, 0); };
+    this.bindMouse();
+    $('grid').append(el);
+  }
+  bindMouse() {
+    const el = this.el; let drag = null, moved = false, from = [0, 0];
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      const z = Math.min(10, Math.max(1, this.z * (e.deltaY < 0 ? 1.25 : .8)));
+      this.setZoom(z, px - (px - this.x) * z / this.z, py - (py - this.y) * z / this.z);
+    }, { passive: false });
+    el.addEventListener('pointerdown', e => { if (e.target.closest('button,.name')) return; moved = false; from = [e.clientX, e.clientY]; select(this); if (this.z > 1) { drag = [e.clientX - this.x, e.clientY - this.y]; el.setPointerCapture(e.pointerId); } });
+    el.addEventListener('pointermove', e => { if (e.buttons && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 5) moved = true; if (drag && moved) { this.setZoom(this.z, e.clientX - drag[0], e.clientY - drag[1]); } });
+    el.addEventListener('pointerup', () => drag = null);
+    // click stânga: camera pe tot ecranul, încă un click: înapoi la grilă (tragerea imaginii mărite nu contează)
+    el.addEventListener('click', e => { if (!moved && !e.target.closest('button,.name')) setSolo(solo === this ? null : this); });
+  }
+  /* zoomul + lățirea imaginilor de pe fluxul secundar (352×288 turtit) la 16:9 */
+  place(v) {
+    let t = this.z > 1 ? `translate(${this.x}px,${this.y}px) scale(${this.z})` : '';
+    const r = v.videoWidth / v.videoHeight, k = wide(v);
+    if (k !== r && r) {
+      const w = this.el.clientWidth, h = this.el.clientHeight, fit = a => [Math.min(w, h * a), Math.min(h, w / a)], [a, b] = fit(r), [c, d] = fit(k);
+      t += ` translate(${w / 2}px,${h / 2}px) scale(${c / a},${d / b}) translate(${-w / 2}px,${-h / 2}px)`;
+    }
+    v.style.transform = t;
+  }
+  setZoom(z, x, y) {
+    const w = this.el.clientWidth, h = this.el.clientHeight;
+    this.z = z; this.x = Math.min(0, Math.max(w - w * z, x)); this.y = Math.min(0, Math.max(h - h * z, y));
+    for (const s of this.slots) this.place(s.v);
+    this.el.classList.toggle('zoomed', z > 1);
+    this.el.querySelector('.zoom').textContent = `Zoom ${z.toFixed(1)}× · resetează`;
+  }
+  clipAt(t) { const c = this.clips[idx(this.clips, t)]; return c && t < c.e ? c : null; }
+  nextAfter(t) { return this.clips[idx(this.clips, t) + 1] || null; }
+  prevBefore(t) { let i = idx(this.clips, t); if (i >= 0 && t - this.clips[i].s < 1500) i--; return this.clips[i] || null; }
+
+  drop(s) { s.ctl?.abort(); if (s.url) { s.v.removeAttribute('src'); s.v.load(); URL.revokeObjectURL(s.url); } s.id = s.url = s.err = s.ctl = null; }
+  async load(s, clip) {
+    if (s.id === clip.id) return;
+    this.drop(s); s.id = clip.id; const ctl = s.ctl = new AbortController();
+    try {
+      const r = await fetch('/clip.mp4?id=' + clip.id, { signal: ctl.signal, priority: s === this.slots[this.cur] ? 'high' : 'low' });
+      if (!r.ok) throw Error(await r.text());
+      const blob = await r.blob();
+      if (s.ctl !== ctl) return;
+      s.url = URL.createObjectURL(blob); s.v.onerror = () => { if (s.url) s.err = 'clipul nu poate fi redat'; };
+      s.v.src = s.url;
+    } catch (e) { if (e.name !== 'AbortError' && s.ctl === ctl) s.err = e.message; }
+  }
+
+  /* aduce imaginea la ora T; întoarce true dacă redarea trebuie să aștepte după camera asta */
+  sync(force) {
+    const clip = this.clipAt(T), other = this.slots[1 - this.cur];
+    let slot = this.slots[this.cur];
+    if (!clip) {
+      this.el.classList.remove('live');
+      slot.v.pause();
+      const n = this.nextAfter(T), p = this.clips.at(-1);
+      this.msg.textContent = 'Fără înregistrare la această oră';
+      this.jumpTo = n ? n.s : p.s;
+      this.jump.textContent = n ? `Următoarea: ${dmy(n.s).slice(0, 5)} ${hms(n.s)}` : `Ultima: ${dmy(p.s).slice(0, 5)} ${hms(p.s)}`;
+      const want = dir > 0 ? n : this.clips[idx(this.clips, T)];
+      if (want && slot.id !== want.id) this.load(other, want);
+      return false;
+    }
+    if (slot.id !== clip.id) {
+      if (other.id === clip.id) { slot.v.pause(); this.cur = 1 - this.cur; slot = other; }
+      else this.load(slot, clip);
+      slot.seek = true;
+      this.slots.forEach(s => s.v.classList.toggle('show', s === slot));
+    }
+    if (force) slot.seek = true;
+    this.slots[this.cur].v.classList.add('show');
+    if (slot.err) { this.el.classList.remove('live'); this.msg.textContent = 'Eroare: ' + slot.err; this.jumpTo = clip.e; this.jump.textContent = 'Sari peste clip'; return false; }
+    this.el.classList.add('live');
+    const n = this.clips[this.clips.indexOf(clip) + dir], spare = this.slots[1 - this.cur], v = slot.v;
+    if (n) this.load(spare, n);
+    if (v.readyState < 1) return true;
+    const want = (T - clip.s) / 1000, end = v.duration - .03;
+    if (slot.seek) { slot.seek = false; const to = Math.max(0, Math.min(want, end)); if (Math.abs(v.currentTime - to) > .02) v.currentTime = to; }
+    if (playing && (dir < 0 || rate >= 8)) {  // browserul nu redă invers și se blochează la 16×: cerem cadrele pe rând
+      v.pause();
+      const to = Math.max(0, Math.min(want, end));
+      if (!v.seeking && Math.abs(v.currentTime - to) > .03) v.currentTime = to;
+      return false;
+    }
+    if (v.seeking || v.readyState < 2) return true;
+    if (v.playbackRate !== rate) v.playbackRate = rate;
+    if (!playing) { v.pause(); return false; }
+    if (want >= end) return false;
+    const d = want - v.currentTime, tol = Math.max(.2, .25 * rate);
+    if (d < -tol) v.pause(); else if (v.paused) v.play().catch(() => {});
+    return d > tol;
+  }
+}
+
+const shown = () => solo ? [solo] : cams;
+
+function seek(t, center = true) {
+  T = Math.max(T0, Math.min(T1, t)); lagSince = 0; syncDay();
+  for (const c of shown()) c.sync(true);
+  if (center && (T < view[0] || T > view[1])) moveView(T);
+  paint();
+}
+function moveView(t) { const w = view[1] - view[0]; setView(t - w * .2, t + w * .8); }
+function setView(a, b) {
+  const w = Math.min(Math.max(b - a, 60e3), DAY);
+  a = Math.max(day, Math.min(a, day + DAY - w)); view = [a, a + w]; draw();
+}
+/* cronologia și lista arată mereu ziua în care se află cursorul */
+function syncDay() {
+  const d = Math.floor(T / DAY) * DAY; if (d === day) return;
+  day = d; $('day').textContent = dmy(d);
+  $('dprev').disabled = d <= T0; $('dnext').disabled = d + DAY > T1;
+  setView(d, d + DAY); chips(); renderEvents();
+}
+function goDay(k) {
+  const d = day + k * DAY, first = shown().concat(cams).map(c => c.clips.find(x => x.e > d && x.s < d + DAY)).filter(Boolean);
+  if (d + DAY > T0 && d <= T1) seek(first.length ? Math.max(d, Math.min(...first.map(x => x.s))) : d);
+}
+
+function tick() {
+  const now = performance.now(), dt = Math.min(250, now - last); last = now;
+  if (!cams.length) return;
+  let lag = false;
+  for (const c of shown()) lag = c.sync() || lag;
+  if (!playing) return;
+  if (lag) { lagSince ||= now; if (now - lagSince < 5000) return; for (const c of shown()) c.slots[c.cur].seek = true; }
+  lagSince = 0;
+  T += dt * rate * dir;
+  if ($('skip').checked && !shown().some(c => c.clipAt(T))) {
+    const n = shown().map(c => dir > 0 ? c.nextAfter(T) : c.clips[idx(c.clips, T)]).filter(Boolean).sort((a, b) => dir > 0 ? a.s - b.s : b.e - a.e)[0];
+    if (n) T = dir > 0 ? n.s : n.e - 40; else { T = Math.min(T, T1); setPlaying(false); }
+  }
+  if (T >= T1 || T <= T0) { T = Math.max(T0, Math.min(T1, T)); setPlaying(false); }
+  syncDay();
+  if (T > view[1] || T < view[0]) moveView(T);
+  paint();
+}
+
+function face(b, on, icon, label) {
+  b.innerHTML = `<svg viewBox="0 0 20 20"><path class="fill" d="${on ? 'M4 3h4v14H4zM12 3h4v14h-4z' : icon}"/></svg>`;
+  b.title = on ? 'Pauză (Spațiu)' : label; b.setAttribute('aria-label', b.title); b.classList.toggle('on', on);
+}
+function setPlaying(p, d = 1) {
+  if (p && d !== dir) for (const c of cams) c.slots[c.cur].seek = true;
+  playing = p; if (p) dir = d; last = performance.now(); lagSince = 0;
+  const f = p && dir > 0, b = p && dir < 0;
+  face($('play'), f, 'M5 2.5v15l12-7.5z', 'Derulare înainte la viteza aleasă (→)'); face($('rev'), b, 'M15 2.5v15L3 10z', 'Derulare înapoi la viteza aleasă (←)');
+  if (!p) for (const c of cams) c.slots.forEach(s => s.v.pause());
+}
+function setSolo(c) {
+  solo = c; if (c) select(c);
+  for (const k of cams) { k.el.classList.toggle('hide', !!c && k !== c); k.el.classList.toggle('solo', k === c); if (c && k !== c) k.slots.forEach(s => s.v.pause()); k.setZoom(1, 0, 0); }
+  layout(); setFilter(c); seek(T);
+}
+function select(c) { selected = c; for (const k of cams) k.el.classList.toggle('sel', k === c); draw(); }
+function layout() { const n = shown().length, k = Math.ceil(Math.sqrt(n)); $('grid').style.gridTemplate = `repeat(${Math.ceil(n / k)},minmax(0,1fr))/repeat(${k},minmax(0,1fr))`; }
+function jumpEvent(dir) {
+  const l = shown().map(c => dir > 0 ? c.nextAfter(T) : c.prevBefore(T)).filter(Boolean).sort((a, b) => dir * (a.s - b.s));
+  if (l.length) seek(l[0].s);
+}
+
+/* ---- lista de evenimente ---- */
+let rows = [], curRow = null;
+function chips() {
+  const box = $('chips'); box.textContent = '';
+  const add = (txt, c) => { const b = document.createElement('button'); b.textContent = txt; b.className = solo === c ? 'on' : ''; b.onclick = () => setSolo(c); box.append(b); };
+  add('Toate', null); for (const c of cams) add(`${c.name} (${c.clips.filter(inDay).length})`, c);
+}
+const inDay = k => k.e > day && k.s < day + DAY;
+function setFilter(c) { filter = c; chips(); renderEvents(); }
+function renderEvents() {
+  const box = $('events'), frag = document.createDocumentFragment(); let hour = null;
+  rows = (filter ? [filter] : cams).flatMap(c => c.clips.filter(inDay).map(k => ({ c, k }))).sort((a, b) => a.k.s - b.k.s);
+  for (const r of rows) {
+    const h = Math.floor(r.k.s / 36e5);
+    if (h !== hour) { hour = h; const d = document.createElement('div'); d.className = 'hour'; d.textContent = `${dmy(r.k.s)}, ora ${hms(r.k.s).slice(0, 2)}`; frag.append(d); }
+    const b = r.el = document.createElement('button'); b.className = 'ev'; b.title = r.k.file;
+    b.innerHTML = `<img loading="lazy" alt="" src="/thumb.jpg?id=${r.k.id}"><span><strong>${hms(r.k.s)}</strong><small></small></span>`;
+    const sm = b.querySelector('small'); sm.textContent = `${r.c.name} · ${Math.round((r.k.e - r.k.s) / 1000)} s`; sm.style.color = r.c.color;
+    b.onclick = () => { select(r.c); seek(r.k.s); setPlaying(true); };
+    frag.append(b);
+  }
+  curRow = null; box.replaceChildren(frag); markRow();
+}
+function markRow() {
+  // rândul activ: camera selectată dacă înregistrează acum, altfel ultimul clip început
+  let r = null; const i = idx(rowTimes(), T);
+  for (let j = i; j >= 0 && j > i - 40; j--) if (rows[j].k.e > T) { r ||= rows[j]; if (rows[j].c === selected) { r = rows[j]; break; } }
+  if (r === curRow) return;
+  curRow?.el.classList.remove('cur'); curRow = r;
+  if (r) { r.el.classList.add('cur'); const b = $('events'); if (!b.matches(':hover')) b.scrollTop = r.el.offsetTop - b.clientHeight / 3; }
+}
+let timesFor = null, times = [];
+function rowTimes() { if (timesFor !== rows) { timesFor = rows; times = rows.map(r => r.k); } return times; }
+
+/* ---- cronologie ---- */
+const cv = $('tl'), g = cv.getContext('2d'), LEFT = 96, RULER = 22; let ROW = 34;
+const pics = new Map();
+function pic(id) {
+  let im = pics.get(id);
+  if (!im) { im = new Image(); im.onload = draw; im.src = '/thumb.jpg?id=' + id; pics.set(id, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const xOf = t => LEFT + (t - view[0]) / (view[1] - view[0]) * (cv.clientWidth - LEFT);
+const tOf = x => view[0] + (x - LEFT) / (cv.clientWidth - LEFT) * (view[1] - view[0]);
+/* capătul de înregistrare cel mai apropiat (8 px), ca în Premiere; Shift = fără prindere.
+   Cu free (linia portocalie), treimea din mijloc a unei bucăți mici rămâne liberă, ca să se poată căuta un cadru. */
+let snapped = null;
+function snap(t, list, e, free) {
+  snapped = null; const tol = 8 * (view[1] - view[0]) / (cv.clientWidth - LEFT); let best = Infinity;
+  if (!e.shiftKey) for (const c of list) {
+    const i = idx(c.clips, t);
+    for (const k of [c.clips[i], c.clips[i + 1]]) if (k) for (const p of [k.s, k.e]) {
+      const d = Math.abs(p - t), max = free && t > k.s && t < k.e ? Math.min(tol, (k.e - k.s) / 3) : tol;
+      if (d <= max && d < best && p >= view[0] && p <= view[1]) { best = d; snapped = { c, t: p, end: p === k.e }; }
+    }
+  }
+  return snapped ? snapped.t : t;
+}
+let drawQueued = false;
+function draw() { if (!drawQueued) { drawQueued = true; setTimeout(() => { drawQueued = false; drawNow(); }, 16); } }
+function drawNow() {
+  const W = cv.clientWidth, H = RULER + ROW * cams.length + 2, k = devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * k) || cv.height !== Math.round(H * k)) { cv.width = Math.round(W * k); cv.height = Math.round(H * k); cv.style.height = H + 'px'; }
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.font = '11px "Segoe UI",sans-serif'; g.textBaseline = 'middle';
+  const steps = [10, 30, 60, 300, 600, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map(s => s * 1e3);
+  const step = steps.find(s => (W - LEFT) * s / (view[1] - view[0]) > 74) || steps.at(-1);
+  g.fillStyle = '#1b1d21'; g.fillRect(LEFT, 0, W, RULER);
+  for (let t = Math.ceil(view[0] / step) * step; t <= view[1]; t += step) {
+    const x = xOf(t), end = t >= day + DAY;
+    g.fillStyle = '#3f4650'; g.fillRect(x, end ? 0 : 12, 1, H);
+    g.fillStyle = '#b4bbc6'; if (!end) g.fillText(hms(t).slice(0, step < 6e4 ? 8 : 5), x + 4, 9);
+  }
+  if (view[1] >= day + DAY) { g.textAlign = 'right'; g.fillStyle = '#b4bbc6'; g.fillText('23:59', W - 3, 9); g.textAlign = 'left'; }
+  cams.forEach((c, i) => {
+    const y = RULER + i * ROW, off = solo && solo !== c;
+    g.globalAlpha = off ? .35 : 1;
+    g.fillStyle = c === selected ? '#ffffff17' : '#ffffff0b'; g.fillRect(LEFT, y + 1, W - LEFT, ROW - 2);
+    g.fillStyle = c.color;
+    for (let j = Math.max(0, idx(c.clips, view[0])); j < c.clips.length && c.clips[j].s < view[1]; j++) {
+      const a = Math.max(LEFT, xOf(c.clips[j].s)), b = xOf(c.clips[j].e);
+      if (b <= LEFT) continue;
+      const w = Math.max(1.2, b - a), h = ROW - 6;
+      if (w < 6) { g.fillRect(a, y + 3, w, h); continue; }
+      // bucată de clip ca în Premiere: bloc cu margine, miniatură și ora de început
+      g.save(); g.beginPath(); g.roundRect(a + .5, y + 3, w - 1, h, 3); g.clip();
+      g.globalAlpha *= .55; g.fillRect(a, y + 3, w, h); g.globalAlpha = off ? .35 : 1;
+      const im = w > 60 && pic(c.clips[j].id); let tx = a + 6;
+      if (im) { g.drawImage(im, a, y + 3, h * 16 / 9, h); tx += h * 16 / 9; }
+      g.fillRect(a, y + 3, w, 3);
+      if (w > 60) { g.fillStyle = '#fff'; g.fillText(hms(c.clips[j].s), tx, y + ROW / 2 + 2); g.fillStyle = c.color; }
+      g.restore();
+    }
+    g.clearRect(0, y, LEFT, ROW); g.fillStyle = c === selected ? '#fff' : '#b4bbc6';
+    g.save(); g.beginPath(); g.rect(0, y, LEFT - 6, ROW); g.clip(); g.fillText((selMode ? sel?.cams.has(c) ? '☑ ' : '☐ ' : '') + c.name, 2, y + ROW / 2); g.restore();
+    g.globalAlpha = 1;
+  });
+  if (sel) {
+    const a = Math.max(LEFT, xOf(sel.a)), b = Math.min(W, xOf(sel.b));
+    if (b > a) cams.forEach((c, i) => {
+      if (!sel.cams.has(c)) return;
+      const y = RULER + i * ROW; g.fillStyle = '#ffffff30'; g.fillRect(a, y + 1, b - a, ROW - 2);
+      g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(a + .75, y + 1.75, Math.max(1, b - a - 1.5), ROW - 3.5);
+    });
+    g.fillStyle = '#fff'; for (const x of [xOf(sel.a), xOf(sel.b)]) if (x >= LEFT && x <= W) { g.fillRect(x - .5, 12, 1, H); g.fillRect(x - 3, 12, 6, 9); }
+  }
+  if (snapped) { g.fillStyle = '#fff'; g.fillRect(xOf(snapped.t) - 1.5, RULER + cams.indexOf(snapped.c) * ROW + 1, 3, ROW - 2); }
+  const x = xOf(T); if (x >= LEFT) { g.fillStyle = '#ff9f1a'; g.fillRect(x - 1, 2, 2, H); g.beginPath(); g.moveTo(x - 5, 0); g.lineTo(x + 5, 0); g.lineTo(x, 7); g.fill(); }
+}
+function paint() {
+  $('clock').textContent = `${dmy(T)}  ${hms(T)}`; markRow(); draw();
+  if (document.activeElement !== $('goto')) $('goto').value = new Date(Math.floor(T / 1000) * 1000).toISOString().slice(0, 19);
+}
+{
+  let d = null; const tip = $('tip');
+  const inView = x => Math.max(view[0], Math.min(view[1] - 1, tOf(x)));
+  const edgeAt = x => { if (!sel) return null; const a = xOf(sel.a), b = xOf(sel.b), k = x < (a + b) / 2 ? 'a' : 'b'; return Math.abs(x - (k === 'a' ? a : b)) < 6 ? k : null; };
+  const rowAt = y => Math.max(0, Math.min(cams.length - 1, Math.floor((y - RULER) / ROW)));
+  /* în modul de selecție: tragere = camere × interval, marginile se trag separat (imaginea arată locul tăierii) */
+  function dragSel(e) {
+    if (Math.hypot(e.offsetX - d.x, e.offsetY - d.y) > 4) d.moved = true;
+    if (!d.moved || d.x < LEFT) return;
+    tip.style.display = 'none';
+    if (d.edge) {
+      const t = snap(inView(e.offsetX), sel.cams, e);
+      if (playing) setPlaying(false);
+      const s = d.edge === 'a' ? { ...d.from, a: Math.min(t, d.from.b - 1000) } : { ...d.from, b: Math.max(t, d.from.a + 1000) };
+      setSel(s); seek(d.edge === 'a' ? s.a : s.b - 40, false);
+    } else {
+      const i = rowAt(d.y), j = rowAt(e.offsetY), list = cams.slice(Math.min(i, j), Math.max(i, j) + 1), m = snap(inView(d.x), list, e), t = snap(inView(e.offsetX), list, e), a = Math.min(m, t);
+      setSel({ a, b: Math.max(m, t, a + 1000), cams: new Set(list) });
+    }
+  }
+  function clickSel(e) {
+    const c = cams[Math.floor((e.offsetY - RULER) / ROW)]; if (!c) return;
+    if (e.offsetX < LEFT) {  // numele camerei: o adaugă sau o scoate
+      const s = sel ? { ...sel, cams: new Set(sel.cams) } : { a: view[0], b: view[1] - 1, cams: new Set() };
+      s.cams.delete(c) || s.cams.add(c); return setSel(s);
+    }
+    const t = tOf(e.offsetX), hit = near(c, t); if (!hit) return setSel(null);
+    const more = sel && (e.shiftKey || e.ctrlKey || e.metaKey);
+    setSel(more ? { a: Math.min(sel.a, hit.s), b: Math.max(sel.b, hit.e), cams: new Set([...sel.cams, c]) } : { a: hit.s, b: hit.e, cams: new Set([c]) });
+    select(c); seek(t < hit.s || t >= hit.e ? hit.s : t);
+  }
+  /* la finalul unei bucăți linia stă pe ultimul cadru, nu în pauza de după */
+  const scrub = e => { const t = snap(inView(e.offsetX), shown(), e, true); seek(snapped?.end ? t - 40 : t, false); };
+  const onLine = e => !selMode && e.offsetX >= LEFT && Math.abs(e.offsetX - xOf(T)) < 5;
+  cv.addEventListener('pointerdown', e => { if (selMode && e.offsetY >= RULER) { d = { sel: true, x: e.offsetX, y: e.offsetY, moved: false, edge: edgeAt(e.offsetX), from: sel }; cv.setPointerCapture(e.pointerId); return; } d = { x: e.offsetX, v: [...view], moved: false, scrub: e.offsetY < RULER && e.offsetX >= LEFT, line: onLine(e) }; if (d.scrub) { tip.style.display = 'none'; scrub(e); } cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    cv.style.cursor = d ? d.line || d.edge ? 'ew-resize' : cv.style.cursor : !selMode || e.offsetY < RULER || e.offsetX < LEFT ? onLine(e) ? 'ew-resize' : '' : edgeAt(e.offsetX) ? 'ew-resize' : 'crosshair';
+    if (d?.sel) return dragSel(e);
+    if (d?.line && Math.abs(e.offsetX - d.x) > 4) d.scrub = true;
+    if (d?.scrub) { tip.style.display = 'none'; return scrub(e); }
+    if (d) {
+      if (Math.abs(e.offsetX - d.x) > 4) d.moved = true;
+      if (d.moved) { const s = (d.x - e.offsetX) / (cv.clientWidth - LEFT) * (d.v[1] - d.v[0]); setView(d.v[0] + s, d.v[1] + s); tip.style.display = 'none'; }
+      return;
+    }
+    if (e.offsetX < LEFT || !cams.length) { tip.style.display = 'none'; return; }
+    const t = tOf(e.offsetX), c = cams[Math.floor((e.offsetY - RULER) / ROW)], hit = c && near(c, t);
+    $('tiptxt').textContent = hit ? `${c.name} · ${hms(hit.s)} – ${hms(hit.e)}` : `${dmy(t)} ${hms(t)}`;
+    $('tipimg').style.display = hit ? '' : 'none';
+    if (hit && tip.dataset.id !== hit.id) { tip.dataset.id = hit.id; $('tipimg').src = '/thumb.jpg?id=' + hit.id; }
+    tip.style.display = 'block';
+    tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 4, e.clientX - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = cv.getBoundingClientRect().top - tip.offsetHeight - 4 + 'px';
+  });
+  cv.addEventListener('pointerup', e => {
+    if (snapped) { snapped = null; draw(); }
+    if (d?.sel) { if (!d.moved) clickSel(e); d = null; return; }
+    if (d && !d.moved && !d.scrub) {
+      const c = cams[Math.floor((e.offsetY - RULER) / ROW)];
+      if (e.offsetX < LEFT) { if (c) setSolo(solo === c ? null : c); }
+      else { const t = tOf(e.offsetX), hit = c && near(c, t); if (c) select(c); const near0 = hit && snap(t, [c], e, true) === hit.s; snapped = null; seek(hit && (near0 || t < hit.s || t >= hit.e) ? hit.s : t); }
+    }
+    d = null;
+  });
+  cv.addEventListener('pointerleave', () => tip.style.display = 'none');
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) { const s = Math.sign(e.deltaX) * (view[1] - view[0]) / 8; return setView(view[0] + s, view[1] + s); } const t = tOf(Math.max(LEFT, e.offsetX)), f = e.deltaY < 0 ? .75 : 1.333; setView(t - (t - view[0]) * f, t + (view[1] - t) * f); }, { passive: false });
+}
+/* clipul de sub cursor, cu o toleranță de câțiva pixeli când e prea mic ca să fie nimerit */
+function near(c, t) {
+  const px = (view[1] - view[0]) / (cv.clientWidth - LEFT) * 4, i = idx(c.clips, t), a = c.clips[i], b = c.clips[i + 1];
+  if (a && t < a.e) return a;
+  const da = a ? t - a.e : 1e15, db = b ? b.s - t : 1e15;
+  return Math.min(da, db) > px ? null : da < db ? a : b;
+}
+
+/* ---- selecție de salvat (camere × interval) ---- */
+let selMode = false, sel = null, job = null, note = '';
+const inSel = c => c.clips.filter(k => k.e > sel.a && k.s < sel.b);
+function setSel(s) { sel = s && s.cams.size ? s : null; note = ''; selBar(); draw(); }
+function setSelMode(on) { selMode = on; cv.style.cursor = ''; setSel(null); }
+const human = n => n < 1e9 ? Math.max(1, Math.round(n / 1e6)) + ' MB' : (n / 1e9).toFixed(1).replace('.', ',') + ' GB';
+function selBar() {
+  const list = sel ? cams.filter(c => sel.cams.has(c)) : [], n = list.reduce((s, c) => s + inSel(c).length, 0);
+  const size = list.map(c => inSel(c).reduce((s, k) => s + k.size * .84 * (Math.min(k.e, sel.b) - Math.max(k.s, sel.a)) / (k.e - k.s), 0));
+  const total = size.reduce((a, b) => a + b, 0);  // MP4-ul iese cam cu 16% mai mic decât .dav-ul
+  $('selbar').hidden = !selMode && !job; $('selstop').hidden = !job; $('mark').classList.toggle('on', selMode);
+  $('export').disabled = !!job || selMode && !n; $('export').classList.toggle('on', selMode && !$('export').disabled);
+  if (job) return;
+  $('seltxt').textContent = note || (!sel ? 'Trage pe cronologie peste camerele și timpul dorit sau dă click pe o înregistrare (cu Shift adaugi încă una). Click pe numele camerei o adaugă sau o scoate.'
+    : `${dmy(sel.a)}, ${hms(sel.a)} – ${hms(sel.b)} · ${list.map(c => c.name).join(', ')} · ` + (!n ? 'nicio înregistrare în selecție'
+      : `${n === 1 ? 'o înregistrare' : n + ' înregistrări'}, ~${human(total)} · ` + ($('skip').checked ? 'fără pauze' : 'cu pauzele la durata lor')));
+}
+/* serverul lipește clipurile fiecărei camere într-un MP4, fără recodare, și îl trimite direct în descărcări */
+async function saveSel() {
+  const a = Math.round(sel.a), b = Math.round(sel.b), skip = +$('skip').checked, todo = cams.filter(c => sel.cams.has(c)).map(c => [c, inSel(c)]), none = todo.filter(x => !x[1].length).map(x => x[0].name);
+  job = new AbortController(); const { signal } = job; selBar();
+  const ask = async url => { const r = await fetch(url, { signal }); if (r.ok) return r; throw Error(r.status === 401 ? 'reîncarcă pagina și introdu din nou codul' : await r.text()); };
+  try {
+    const clips = todo.flatMap(x => x[1]), files = []; let done = 0, next = 0, total = 0, fat = false;
+    await Promise.all([1, 2, 3].map(async () => { while (next < clips.length) { await ask('/api/probe?id=' + clips[next++].id); $('seltxt').textContent = `Se pregătește: ${++done} din ${clips.length} înregistrări…`; } }));
+    for (const [c, list] of todo) if (list.length) { const u = `/export.mp4?ch=${c.ch}&a=${a}&b=${b}&skip=${skip}`; const { size } = await (await ask(u + '&check=1')).json(); total += size; fat ||= size >= 2 ** 32; files.push(u); }
+    for (const [i, u] of files.entries()) { if (i) await new Promise(r => setTimeout(r, 1000)); signal.throwIfAborted(); save(u, ''); }
+    note = `Descărcarea a pornit: ${files.length === 1 ? 'un fișier MP4' : files.length + ' fișiere MP4'}, ${human(total)}. O vezi în descărcările browserului; lasă playerul pornit până se termină.` + (fat ? ' Peste 4 GB într-un fișier: nu încape pe un stick FAT32.' : '') + (none.length ? ` Fără înregistrări în interval: ${none.join(', ')}.` : '');
+  } catch (e) { note = signal.aborted ? 'Salvarea a fost oprită.' : 'Nu am putut salva: ' + (e.name === 'TypeError' ? 'serverul nu răspunde.' : e.message); job.abort(); }
+  job = null; selBar();
+}
+
+/* ---- butoane ---- */
+$('mark').onclick = () => setSelMode(!selMode); $('selstop').onclick = () => job?.abort();
+$('skip').addEventListener('change', () => { note = ''; selBar(); });
+function save(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+const active = () => solo || (selected?.clipAt(T) ? selected : cams.find(c => c.clipAt(T)));
+$('play').onclick = () => setPlaying(!(playing && dir > 0), 1);
+$('rev').onclick = () => setPlaying(!(playing && dir < 0), -1);
+$('dprev').onclick = () => goDay(-1); $('dnext').onclick = () => goDay(1);
+function speed(k) { const r = $('rate'); r.selectedIndex = Math.max(0, Math.min(r.length - 1, r.selectedIndex + k)); rate = +r.value; }
+$('slower').onclick = () => speed(-1); $('faster').onclick = () => speed(1);
+$('stepb').onclick = () => { setPlaying(false); seek(T - 70); }; $('stepf').onclick = () => { setPlaying(false); seek(T + 70); };
+$('prev').onclick = () => jumpEvent(-1); $('next').onclick = () => jumpEvent(1);
+$('rate').onchange = e => { rate = +e.target.value; e.target.blur(); };
+$('goto').onchange = e => { const t = Date.parse(e.target.value + (e.target.value.length < 19 ? ':00Z' : 'Z')); if (!isNaN(t)) seek(t); };
+$('snap').onclick = () => {
+  const c = active(), v = c?.slots[c.cur].v; if (!v?.videoWidth || !c.clipAt(T)) return alert('Nu există imagine la această oră.');
+  const k = document.createElement('canvas'); k.width = Math.round(v.videoHeight * wide(v)); k.height = v.videoHeight; k.getContext('2d').drawImage(v, 0, 0, k.width, k.height);
+  k.toBlob(b => { const u = URL.createObjectURL(b); save(u, `camera${c.ch}_${new Date(T).toISOString().slice(0, 19).replace(/\D/g, '')}.png`); setTimeout(() => URL.revokeObjectURL(u), 5e3); });
+};
+$('export').onclick = () => { if (selMode) return saveSel(); const c = active(), k = c?.clipAt(T); if (!k) return alert('Nu există clip la această oră.'); save(`/clip.mp4?id=${k.id}&dl=1`, ''); };
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.addEventListener('fullscreenchange', () => document.body.classList.toggle('full', !!document.fullscreenElement));
+document.querySelectorAll('[data-span]').forEach(b => b.onclick = () => { const h = +b.dataset.span; h ? setView(T - h * 18e5, T + h * 18e5) : setView(day, day + DAY); });
+addEventListener('resize', () => { for (const c of cams) c.setZoom(1, 0, 0); draw(); });
+new ResizeObserver(draw).observe(cv);
+addEventListener('keydown', e => {
+  if ($('landlg').open) return;
+  if (/INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox' || e.ctrlKey || e.altKey || e.metaKey) return;
+  const r = { PageUp: 'dprev', PageDown: 'dnext', j: 'rev', l: 'play' }, k = r[e.key.length > 1 ? e.key : e.key.toLowerCase()] || { ' ': playing && dir < 0 ? 'rev' : 'play', ',': 'stepb', '.': 'stepf', p: 'prev', n: 'next', s: 'snap', f: 'fs' }[e.key.length > 1 ? e.key : e.key.toLowerCase()];
+  if (k) { e.preventDefault(); $(k).click(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {  // derulează în direcția săgeții, la viteza aleasă; ținută apăsat nu repornește
+    e.preventDefault(); const d = e.key === 'ArrowRight' ? 1 : -1;
+    if (!e.repeat && !(playing && dir === d)) setPlaying(true, d);
+  }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); speed(e.key === 'ArrowUp' ? 1 : -1); }
+  else if (e.key === 'k' || e.key === 'K') setPlaying(false, dir);
+  else if (e.key === 'Escape' && selMode) setSelMode(false);
+  else if (e.key === 'Escape' && solo) setSolo(null);
+  else if (e.key === '0') setSolo(null);
+  else if (/^[1-9]$/.test(e.key)) { const c = cams.find(c => c.ch === +e.key); if (c) setSolo(c); }
+});
+
+setPlaying(false);  // desenează iconițele butoanelor
+fetch('/api/lan').then(r => r.ok ? r.json() : null).then(d => {  // răspunde doar pe PC-ul cu înregistrările
+  if (!d) return;
+  $('folder').hidden = false;
+  $('folder').onclick = async () => {
+    const b = $('folder'); b.disabled = true; b.textContent = 'Aștept folderul…';
+    try {
+      const r = await fetch('/api/folder', { method: 'POST' }), a = r.ok ? await r.json() : { error: await r.text() };
+      if (a.root) return location.reload();
+      if (a.error) alert(a.error);
+    } catch { alert('Serverul nu răspunde.'); }
+    b.disabled = false; b.textContent = 'Alege folderul';
+  };
+  if (!d.url) return;
+  $('lan').hidden = false; $('lanurl').textContent = d.url; $('lancode').textContent = d.code;
+  $('lan').onclick = () => $('landlg').showModal();
+}).catch(() => {});
+fetch('/api/index').then(r => { if (r.status === 401) location.reload(); return r.json(); }).then(d => {
+  if (!d.cams.length) {
+    $('info').textContent = ''; const m = document.createElement('div'); m.className = 'empty';
+    m.textContent = d.home ? 'Apasă „Alege folderul” din bara de sus și alege folderul cu înregistrări (.dav).' : `Nu am găsit fișiere .dav în ${d.root}.`;
+    $('grid').append(m); return;
+  }
+  source = d.home === false ? '|' + d.root + '|' : ''; $('info').title = d.root || '';
+  if (d.cams.length > 8) ROW = Math.max(16, Math.floor(272 / d.cams.length));
+  cams = d.cams.map((c, i) => new Cam(c, i));
+  T0 = Math.min(...cams.map(c => c.clips[0].s)); T1 = Math.max(...cams.flatMap(c => c.clips.map(k => k.e)));
+  T = T0; selected = cams[0];
+  $('info').textContent = `${d.unique} înregistrări · ${cams.length} camere` + (d.files > d.unique ? ` · ${d.files - d.unique} dubluri ignorate` : '');
+  layout(); select(cams[0]); seek(T0);
+  setInterval(tick, 33);
+}).catch(() => $('info').textContent = 'Serverul nu răspunde. Pornește din nou „start server.cmd”.');
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+name: test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  pornire:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: [fara, '3.9', '3.14']
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: matrix.python != 'fara'
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Porneste playerul ca un utilizator
+        shell: pwsh
+        run: |
+          if ('${{ matrix.python }}' -eq 'fara') {
+            # PC fara Python: PATH minim, fara lansatorul py
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+            Remove-Item "$env:SystemRoot\py.exe" -ErrorAction SilentlyContinue
+            if (Get-Command py, python -ErrorAction SilentlyContinue) { throw 'Python inca exista' }
+          } else {
+            Remove-Item "$env:SystemRoot\py.exe" -ErrorAction SilentlyContinue
+          }
+          Set-Content ruleaza.cmd '@call "%~dp0start server.cmd" --no-browser > "%~dp0log.txt" 2>&1 < nul'
+          $p = Start-Process "$PWD\ruleaza.cmd" -PassThru
+          $ok = $null
+          for ($i = 0; $i -lt 300 -and -not $ok; $i++) {
+            Start-Sleep 2
+            try { $ok = Invoke-RestMethod http://127.0.0.1:18473/api/index -TimeoutSec 5 } catch {}
+            if ($p.HasExited) { break }
+          }
+          (Get-Content log.txt) -replace 'cod: \d+', 'cod: ***'
+          if (-not $ok) { throw 'Playerul nu a pornit' }
+          if (-not (Test-Path app/.venv/gata.txt)) { throw 'Miniaturile nu s-au instalat' }
+          & app/.venv/Scripts/python.exe -c "import sys, cv2, tkinter; print(sys.version, cv2.__version__)"
+          if ($LASTEXITCODE) { throw 'Componente lipsa' }
+          if ((Invoke-WebRequest http://127.0.0.1:18473/).Content -notmatch 'Alege folderul') { throw 'Pagina gresita' }

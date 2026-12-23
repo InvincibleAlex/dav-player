@@ -1,0 +1,12 @@
+# date locale: cod de acces, folder ales, cache
+app/cod-acces.txt
+app/folder.txt
+app/fisiere-citite.json*
+app/.venv/
+__pycache__/
+
+# inregistrari
+*.dav
+*.mp4
+*.png
+*.jpg
