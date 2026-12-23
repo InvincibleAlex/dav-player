@@ -10,6 +10,8 @@ set "PY="
 call :find
 if not defined PY (
   echo Python lipseste. Il descarc de pe python.org si il instalez, dureaza 1-2 minute...
+  rem pornit din PowerShell 7, Windows PowerShell ar mosteni module nepotrivite
+  set "PSModulePath="
   powershell -NoProfile -ExecutionPolicy Bypass -File "app\install-python.ps1"
   call :find
 )
